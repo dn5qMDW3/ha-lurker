@@ -1,6 +1,7 @@
 """What the phone says and how loud it is."""
 
 from datetime import datetime
+import re
 from typing import Any
 
 from .message import Message
@@ -8,6 +9,8 @@ from .message import Message
 # Heard even when the phone is on silent.
 LOUD = {"name": "default", "critical": 1, "volume": 1.0}
 MUTE = "none"
+# The Home Assistant app obeys these instead of showing them.
+COMMANDS = re.compile(r"TTS|\w*_\w*")
 
 TITLES = {
     "person": "🚨 Someone is in the apartment",
@@ -39,6 +42,8 @@ def notification(
 
     if message.detail:
         text = message.detail
+        if COMMANDS.fullmatch(text):
+            text += "."
     elif message.event == "test":
         text = "This is a test alert."
     elif picture:

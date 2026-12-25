@@ -92,3 +92,11 @@ def test_went_silent() -> None:
         "push": {"sound": LOUD},
         "tag": "lurker-silent-abc",
     }
+
+
+@pytest.mark.parametrize(
+    "command", ["request_location_update", "clear_badge", "command_webview", "TTS"]
+)
+def test_a_command_for_the_phone_stays_a_text(command: str) -> None:
+    """The Home Assistant app obeys some messages instead of showing them."""
+    assert say("person", command)["message"] == f"{command}."

@@ -18,6 +18,9 @@ from .message import Unreadable, parse
 _LOGGER = logging.getLogger(__name__)
 
 LARGEST = 10 * 1024 * 1024
+# Lurker needs three at once, and gives up after 15 seconds.
+AT_ONCE = 8
+PATIENCE = 60
 
 
 class TooLarge(Exception):
@@ -28,6 +31,7 @@ def handler(
     camera: Camera,
 ) -> Callable[[HomeAssistant, str, Request], Awaitable[Response]]:
     """Return what answers requests for this camera."""
+    slots = asyncio.Semaphore(AT_ONCE)
 
     async def handle(hass: HomeAssistant, _: str, request: Request) -> Response:
         # Lurker asks with GET whether its code is known. Answered here, because
@@ -35,10 +39,13 @@ def handler(
         if request.method != METH_POST:
             return Response(status=HTTPStatus.METHOD_NOT_ALLOWED)
         try:
-            raw, jpeg = await _read(request)
+            async with slots, asyncio.timeout(PATIENCE):
+                raw, jpeg = await _read(request)
             # Goes on when Lurker hangs up.
             task = hass.async_create_task(camera.take(parse(raw), jpeg))
             taken = await asyncio.shield(task)
+        except TimeoutError:
+            return _answer(HTTPStatus.SERVICE_UNAVAILABLE)
         except TooLarge:
             return _answer(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
         except Unreadable as error:

@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack
 import gzip
 import logging
 from pathlib import Path
@@ -14,6 +15,7 @@ from conftest import JPEG, TAKEN, Phones, post, send
 from edge import END, message, part, slow
 import pytest
 
+from custom_components.lurker import inbox, pictures
 from homeassistant.components.webhook import async_handle_webhook
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -229,3 +231,42 @@ async def test_a_flood_does_not_disturb_the_next_alert(
     for _ in range(3):
         assert await send(client, entry, id=name) == TAKEN
     assert len(phones.sent) == 2
+
+
+async def test_pictures_cannot_fill_the_disk(
+    client: Client,
+    entry: ConfigEntry,
+    phones: Phones,
+    config: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Older ones stay: they may be the evidence. The alert itself still arrives."""
+    monkeypatch.setattr(pictures, "ROOM", 3 * len(JPEG))
+    for _ in range(6):
+        assert await send(client, entry, picture=JPEG) == TAKEN
+    assert len(list((config / "media" / "camsec").iterdir())) == 3
+    assert len(phones.sent) == 12
+    assert "image" in phones.sent[0][1]["data"]
+    assert "image" not in phones.sent[-1][1]["data"]
+
+
+async def test_a_picture_without_a_known_event_is_not_kept(
+    client: Client, entry: ConfigEntry, config: Path
+) -> None:
+    assert await send(client, entry, "nonsense", JPEG) == TAKEN
+    assert not list((config / "media").rglob("*.jpg"))
+    assert await send(client, entry, "snapshot", JPEG) == TAKEN
+    assert len(list((config / "media").rglob("*.jpg"))) == 1
+
+
+async def test_requests_that_never_end_are_given_up(
+    client: Client, entry: ConfigEntry, config: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """They would hold memory, and the next alert waits for its turn."""
+    monkeypatch.setattr(inbox, "PATIENCE", 3)
+    async with AsyncExitStack() as open_ones:
+        for _ in range(inbox.AT_ONCE + 2):
+            request = slow(config, entry.data["webhook_id"])
+            await (await open_ones.enter_async_context(request)).send(b"--x")
+        async with asyncio.timeout(5):
+            assert await send(client, entry) == TAKEN

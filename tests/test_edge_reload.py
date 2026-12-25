@@ -10,7 +10,7 @@ from edge import END, alarms, message, part, slow
 import pytest
 
 from custom_components.lurker import const
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 type Client = aiohttp.ClientSession
@@ -140,3 +140,49 @@ async def test_last_heard_is_exact_when_silent_after_a_restart(
     shown = datetime.fromisoformat(hass.states.get("sensor.flat_last_heard").state)
     # The state has whole seconds.
     assert abs((last - shown).total_seconds()) < 1.1
+
+
+async def _fail_once(
+    hass: HomeAssistant, entry: ConfigEntry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Load it again in the middle of an update."""
+    with monkeypatch.context() as broken:
+
+        async def fail(*_: object) -> None:
+            raise ImportError("half an update")
+
+        broken.setattr(hass.config_entries, "async_forward_entry_setups", fail)
+        await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+
+
+async def test_a_failed_start_leaves_no_second_watcher(
+    hass: HomeAssistant,
+    client: Client,
+    entry: ConfigEntry,
+    phones: Phones,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await send(client, entry, "heartbeat")
+    await _fail_once(hass, entry, monkeypatch)
+    await hass.config_entries.async_reload(entry.entry_id)
+    for _ in range(8):
+        assert await send(client, entry, "heartbeat") == TAKEN
+        await asyncio.sleep(0.25)
+    assert alarms(phones) == 0
+
+
+async def test_removing_after_a_failed_start_leaves_nothing_behind(
+    *,
+    hass: HomeAssistant,
+    client: Client,
+    entry: ConfigEntry,
+    phones: Phones,
+    monkeypatch: pytest.MonkeyPatch,
+    config: Path,
+) -> None:
+    await send(client, entry, "heartbeat")
+    await _fail_once(hass, entry, monkeypatch)
+    await hass.config_entries.async_remove(entry.entry_id)
+    await asyncio.sleep(1.5)
+    assert (alarms(phones), list((config / ".storage").glob("lurker*"))) == (0, [])

@@ -14,6 +14,8 @@ PLATFORMS = [Platform.EVENT, Platform.IMAGE, Platform.SENSOR]
 async def async_setup_entry(hass: HomeAssistant, entry: LurkerConfigEntry) -> bool:
     """Set up one camera."""
     camera = entry.runtime_data = Camera(hass, entry)
+    # First, because it must also end when something below fails.
+    entry.async_on_unload(camera.stop)
     await camera.start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Kept, because the entry already has the new ID when its code was changed.
@@ -27,7 +29,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: LurkerConfigEntry) -> bo
         allowed_methods=webhook.SUPPORTED_METHODS,
     )
     entry.async_on_unload(lambda: webhook.async_unregister(hass, webhook_id))
-    entry.async_on_unload(camera.stop)
     return True
 
 

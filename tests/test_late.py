@@ -13,7 +13,8 @@ import pytest
 
 from custom_components.lurker import const, pictures
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant
 
 
 @pytest.fixture(autouse=True)
@@ -106,3 +107,44 @@ async def test_hanging_up_does_not_forget_that_it_is_armed(
     await start()
     await asyncio.sleep(1.5)
     assert alarms(phones) == 1
+
+
+async def test_a_heartbeat_from_just_after_disarming_does_not_arm(
+    client: aiohttp.ClientSession, entry: ConfigEntry, phones: Phones
+) -> None:
+    """Lurker needs some seconds to stop, and disarming has the time of the click."""
+    await send(client, entry, "heartbeat", at=ago(30))
+    await send(client, entry, "disarm", at=ago(8))
+    await send(client, entry, "heartbeat", at=ago(2))
+    await asyncio.sleep(1.5)
+    assert alarms(phones) == 0
+
+
+async def test_last_heard_while_off_survives_a_restart(
+    client: aiohttp.ClientSession, entry: ConfigEntry, start: Start
+) -> None:
+    await send(client, entry, "heartbeat")
+    await send(client, entry, "disarm")
+    await asyncio.sleep(2)
+    await send(client, entry, "check")
+    last = entry.runtime_data.last_heard
+    hass = await start()
+    shown = datetime.fromisoformat(hass.states.get("sensor.flat_last_heard").state)
+    assert abs((last - shown).total_seconds()) < 1.1
+
+
+async def test_a_slow_shutdown_raises_no_alarm(
+    hass: HomeAssistant,
+    client: aiohttp.ClientSession,
+    entry: ConfigEntry,
+    phones: Phones,
+) -> None:
+    """Lurker cannot check in any more, but it is not silent."""
+
+    async def slow(_: Event) -> None:
+        await asyncio.sleep(2)
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, slow)
+    await send(client, entry, "heartbeat")
+    await hass.async_stop(force=True)
+    assert alarms(phones) == 0

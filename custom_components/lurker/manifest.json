@@ -1,6 +1,9 @@
 {
   "domain": "lurker",
   "name": "Lurker",
+  "categories": [
+    "security_safety.cameras"
+  ],
   "codeowners": [
     "@dn5qMDW3"
   ],

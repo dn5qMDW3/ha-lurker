@@ -9,7 +9,8 @@ from typing import Any
 from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
@@ -27,6 +28,8 @@ REMEMBERED = 500
 SAVE_EVERY = timedelta(minutes=5)
 # A heartbeat may be this late. Not more, because the Mac's clock may be set back.
 LATE = timedelta(minutes=1)
+# Disarming has the time of the click. Lurker then needs some seconds to stop.
+STOPPING = timedelta(seconds=15)
 
 type LurkerConfigEntry = ConfigEntry[Camera]
 type AlertListener = Callable[[str, str], None]
@@ -78,11 +81,19 @@ class Camera:
         self._ends = [
             async_at_started(self._hass, self._started),
             async_track_time_interval(self._hass, self._clean, timedelta(days=1)),
+            self._hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, self._ending),
         ]
         # The media folder may be a network drive that does not answer.
         self._entry.async_create_background_task(
             self._hass, self._clean(), "lurker old pictures"
         )
+
+    @callback
+    def _ending(self, _: Event) -> None:
+        """Lurker cannot check in while Home Assistant shuts down."""
+        self._stopped = True
+        self._round += 1
+        self._wait(None)
 
     @callback
     def stop(self) -> None:
@@ -103,9 +114,12 @@ class Camera:
         if self._stopped:
             return False
         self.last_heard = dt_util.utcnow()
-        file = await self._save(message, jpeg) if jpeg else None
+        wanted = message.event in words.TITLES or message.event == "snapshot"
+        file = await self._save(message, jpeg) if jpeg and wanted else None
         if self._stopped:
             return False
+        # At the latest when Home Assistant ends.
+        self._store.async_delay_save(self._known, SAVE_EVERY.total_seconds())
         # Only a heartbeat arms: an alert may arrive late, after disarming.
         if message.event == "heartbeat":
             if not self._overtaken(message):
@@ -200,15 +214,12 @@ class Camera:
         self._armed, self._told = True, False
         if changed or not self._saved or dt_util.utcnow() - self._saved >= SAVE_EVERY:
             await self._remember()
-        else:
-            # At the latest when Home Assistant ends.
-            self._store.async_delay_save(self._known, SAVE_EVERY.total_seconds())
 
     def _overtaken(self, heartbeat: Message) -> bool:
         """Say whether it was sent before the disarming, and only arrived later."""
         if self._last_disarm is None:
             return False
-        return timedelta() <= self._last_disarm.at - heartbeat.at <= LATE
+        return -STOPPING <= self._last_disarm.at - heartbeat.at <= LATE
 
     async def _disarmed(self, message: Message) -> None:
         if self._last_disarm and self._last_disarm.id == message.id:

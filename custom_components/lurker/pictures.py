@@ -13,6 +13,8 @@ from .message import Message
 KEEP = timedelta(days=30)
 # The name the folder had before this integration, so that all pictures are together.
 FOLDER = "camsec"
+# With the setup code, somebody could otherwise fill the disk.
+ROOM = 2 * 1024**3
 # Only these are ever deleted.
 OURS = re.compile(r"lurker-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.(jpg|part)")
 
@@ -29,6 +31,9 @@ def media(hass: HomeAssistant) -> tuple[str, Path] | None:
 def save(folder: Path, message: Message, jpeg: bytes) -> Path:
     """Save a picture under a name that the same alert always gets again."""
     folder.mkdir(parents=True, exist_ok=True)
+    # The older ones stay: they may be the evidence.
+    if sum(file.stat().st_size for file in _ours(folder)) + len(jpeg) > ROOM:
+        raise OSError("the pictures of 30 days have used up their room")
     at = dt_util.as_local(message.at).strftime("%Y%m%d-%H%M%S")
     file = folder / f"lurker-{at}-{message.id.hex[:8]}.jpg"
     # Renamed when complete, so that nobody sees half a picture.
@@ -43,11 +48,15 @@ def delete_old(folder: Path, now: datetime) -> None:
     if not folder.is_dir():
         return
     oldest = (now - KEEP).timestamp()
+    for file in _ours(folder):
+        if file.stat().st_mtime < oldest:
+            Path(file).unlink(missing_ok=True)
+
+
+def _ours(folder: Path) -> list[os.DirEntry[str]]:
     with os.scandir(folder) as files:
-        for file in files:
-            if (
-                OURS.fullmatch(file.name)
-                and file.is_file(follow_symlinks=False)
-                and file.stat().st_mtime < oldest
-            ):
-                Path(file).unlink(missing_ok=True)
+        return [
+            file
+            for file in files
+            if OURS.fullmatch(file.name) and file.is_file(follow_symlinks=False)
+        ]

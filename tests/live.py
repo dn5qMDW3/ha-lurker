@@ -3,7 +3,7 @@ r"""Runs until stopped, so that Lurker itself can talk to the integration.
 docker compose run --rm test does not run this. Start it with
 docker run --rm -v "$PWD":/src:ro --tmpfs /tmp:mode=1777 -u 1000:1000 \
   -p 127.0.0.1:18123:8123 -p 127.0.0.1:18124:8124 ha-lurker-test tests/live.py
-and then, in Lurker's repository, run the LiveTests with CAMSEC_HA=1.
+and then, in Lurker's repository (not public), run the LiveTests with CAMSEC_HA=1.
 """
 
 import asyncio
