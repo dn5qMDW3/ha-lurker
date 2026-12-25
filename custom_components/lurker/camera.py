@@ -208,7 +208,7 @@ class Camera:
         """Say whether it was sent before the disarming, and only arrived later."""
         if self._last_disarm is None:
             return False
-        return timedelta() < self._last_disarm.at - heartbeat.at <= LATE
+        return timedelta() <= self._last_disarm.at - heartbeat.at <= LATE
 
     async def _disarmed(self, message: Message) -> None:
         if self._last_disarm and self._last_disarm.id == message.id:
