@@ -5,8 +5,9 @@ import json
 from typing import Any
 from uuid import UUID
 
-from custom_components.lurker.message import Unreadable, parse
 import pytest
+
+from custom_components.lurker.message import Unreadable, parse
 
 GOOD = {
     "version": 1,
@@ -40,6 +41,13 @@ def test_an_unknown_event_is_readable() -> None:
     assert parse(json.dumps(GOOD | {"event": "sound", "new": 1}).encode()).event
 
 
+def test_broken_characters_are_replaced() -> None:
+    """Home Assistant could not write them to its states, but the alert matters."""
+    half = chr(0xD800)
+    raw = json.dumps(GOOD | {"detail": f"a{half}b 🚨"}).encode()
+    assert parse(raw).detail == "a?b 🚨"
+
+
 def test_an_endless_text_is_cut() -> None:
     assert len(parse(json.dumps(GOOD | {"detail": "x" * 9000}).encode()).detail) == 1000
 
@@ -66,7 +74,9 @@ def test_something_wrong_is_refused(bad: dict[str, Any]) -> None:
         parse(json.dumps(GOOD | bad).encode())
 
 
-@pytest.mark.parametrize("raw", [b"", b"[]", b"null", b"{", b"\xff\xfe", b"[" * 100_000])
+@pytest.mark.parametrize(
+    "raw", [b"", b"[]", b"null", b"{", b"\xff\xfe", b"[" * 100_000]
+)
 def test_something_else_is_refused(raw: bytes) -> None:
     with pytest.raises(Unreadable):
         parse(raw)

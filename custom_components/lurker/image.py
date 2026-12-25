@@ -61,5 +61,5 @@ class LastPicture(LurkerEntity, ImageEntity):
     def image(self) -> bytes | None:
         try:
             return self.camera.last_picture.read_bytes()
-        except (AttributeError, OSError):
+        except AttributeError, OSError:
             return None

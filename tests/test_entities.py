@@ -5,11 +5,12 @@ from pathlib import Path
 
 import aiohttp
 from conftest import JPEG, Phones, Start, add_camera, browser, send
+import pytest
+
 from custom_components.lurker import const
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-import pytest
 
 type Client = aiohttp.ClientSession
 
@@ -99,9 +100,7 @@ async def test_a_repeat_is_one_event(
     seen = []
     hass.bus.async_listen(
         "state_changed",
-        lambda event: seen.append(event)
-        if event.data["entity_id"] == ALERT
-        else None,
+        lambda event: seen.append(event) if event.data["entity_id"] == ALERT else None,
     )
     for _ in range(3):
         await send(client, entry, id="3f2504e0-4f89-41d3-9a0c-0305e82c3301")

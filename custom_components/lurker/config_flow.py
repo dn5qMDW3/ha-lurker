@@ -3,6 +3,8 @@
 from collections.abc import Iterable
 from typing import Any, override
 
+import probatio
+
 from homeassistant.components import webhook
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_NAME, CONF_WEBHOOK_ID
@@ -14,7 +16,6 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     TextSelector,
 )
-import probatio
 
 from .const import CONF_PHONES, DOMAIN
 from .setup_code import setup_code

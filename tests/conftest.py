@@ -9,13 +9,14 @@ import socket
 from uuid import uuid4
 
 import aiohttp
+import pytest
+
 from homeassistant import block_async_io, bootstrap
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.runner import RuntimeConfig
-import pytest
 
 ADDRESS = "https://ha.example.com"
 
@@ -55,7 +56,7 @@ def phones() -> Phones:
 
 @pytest.fixture
 def config(tmp_path: Path) -> Path:
-    """A folder with the settings of a small Home Assistant."""
+    """Write the settings of a small Home Assistant."""
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
@@ -101,7 +102,7 @@ async def start(
 
     async def begin(names: tuple[str, ...] = ("one", "two")) -> HomeAssistant:
         await stop()
-        if block_async_io._BLOCKED_CALLS.calls:  # noqa: SLF001
+        if block_async_io._BLOCKED_CALLS.calls:
             monkeypatch.setattr(block_async_io, "enable", lambda: None)
         hass = await bootstrap.async_setup_hass(
             RuntimeConfig(config_dir=str(config), skip_pip=True)
@@ -162,9 +163,7 @@ async def send(
     form = aiohttp.FormData(default_to_multipart=True)
     form.add_field("event", json.dumps(message), content_type="application/json")
     if picture is not None:
-        form.add_field(
-            "picture", picture, filename="p.jpg", content_type="image/jpeg"
-        )
+        form.add_field("picture", picture, filename="p.jpg", content_type="image/jpeg")
     return await post(client, camera, form)
 
 

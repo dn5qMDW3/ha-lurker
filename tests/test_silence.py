@@ -4,10 +4,11 @@ import asyncio
 from pathlib import Path
 
 from conftest import TAKEN, Phones, Start, add_camera, browser, send
+import pytest
+
 from custom_components.lurker import const
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-import pytest
 
 SILENT = "🚨 Lurker went silent"
 

@@ -6,9 +6,10 @@ from pathlib import Path
 from uuid import UUID
 
 from conftest import JPEG, Start, add_camera
+import pytest
+
 from custom_components.lurker.message import Message
 from custom_components.lurker.pictures import delete_old, save
-import pytest
 
 NOW = datetime(2026, 12, 25, 13, 45, tzinfo=UTC)
 NAME = "lurker-20261125-120000-3f2504e0.jpg"

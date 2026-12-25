@@ -44,17 +44,21 @@ def parse(raw: bytes) -> Message:
         raise Unreadable("no ID or time") from error
     if at.tzinfo is None:
         raise Unreadable("a time without a zone")
+    # Half a character is valid JSON, but Home Assistant cannot store it.
+    detail = _get(given, "detail", str, "").encode(errors="replace").decode()
     return Message(
         event=event,
         id=name,
         at=at,
-        detail=_get(given, "detail", str, "")[:LONGEST_DETAIL],
+        detail=detail[:LONGEST_DETAIL],
         state=_get(given, "state", str, "watching"),
         quiet=_get(given, "quiet", bool, False),
     )
 
 
-def _get[T](given: dict[str, Any], key: str, kind: type[T], other: T | None = None) -> T:
+def _get[T](
+    given: dict[str, Any], key: str, kind: type[T], other: T | None = None
+) -> T:
     value = given.get(key, other)
     if not isinstance(value, kind):
         raise Unreadable(f"wrong {key}")

@@ -2,13 +2,15 @@
 
 import base64
 import json
+from pathlib import Path
 from typing import Any
 
 from conftest import ADDRESS, Phones, Start, add_camera
+import pytest
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
-import pytest
 
 
 def read(code: str) -> dict[str, str]:
@@ -160,6 +162,5 @@ async def test_every_text_exists(hass: HomeAssistant) -> None:
 
 
 def _texts() -> dict[str, Any]:
-    with open("/src/custom_components/lurker/translations/en.json") as file:
-        return json.load(file)
-
+    file = Path("/src/custom_components/lurker/translations/en.json")
+    return json.loads(file.read_text())

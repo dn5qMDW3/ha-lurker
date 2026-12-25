@@ -6,18 +6,11 @@ from pathlib import Path
 from uuid import uuid4
 
 import aiohttp
-from conftest import (
-    JPEG,
-    NOT_TAKEN,
-    TAKEN,
-    Phones,
-    add_camera,
-    post,
-    send,
-)
+from conftest import JPEG, NOT_TAKEN, TAKEN, Phones, add_camera, post, send
+import pytest
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-import pytest
 
 type Client = aiohttp.ClientSession
 
@@ -124,7 +117,7 @@ async def test_too_much_is_refused(
     huge = JPEG + bytes(10 * 1024 * 1024)
     assert await send(client, entry, picture=huge) == refused
 
-    async def without_a_length():  # noqa: ANN202
+    async def without_a_length():
         yield b'--x\r\nContent-Disposition: form-data; name="picture"\r\n\r\n'
         for _ in range(11):
             yield bytes(1024 * 1024)
@@ -275,9 +268,7 @@ async def test_the_log_never_shows_the_code(
 
     monkeypatch.setattr("custom_components.lurker.inbox.parse", broken)
     assert (await send(client, entry))[0] == 500
-    records = [
-        record for record in caplog.records if record.name != "aiohttp.access"
-    ]
+    records = [record for record in caplog.records if record.name != "aiohttp.access"]
     assert records
     text = "".join(caplog.handler.format(record) for record in records)
     assert entry.data["webhook_id"] not in text

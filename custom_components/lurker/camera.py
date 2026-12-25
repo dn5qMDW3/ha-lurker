@@ -123,7 +123,7 @@ class Camera:
                 await self._hass.services.async_call(
                     "notify", phone, text, blocking=True
                 )
-            except Exception:  # noqa: BLE001 - one phone must not stop the other
+            except Exception:
                 _LOGGER.warning("notify.%s did not take an alert", phone, exc_info=True)
                 return False
             return True

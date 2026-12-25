@@ -3,9 +3,10 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
+
 from custom_components.lurker.message import Message
 from custom_components.lurker.words import notification, went_silent
-import pytest
 
 NOW = datetime(2026, 12, 25, 13, 45, tzinfo=UTC)
 LOUD = {"name": "default", "critical": 1, "volume": 1.0}
@@ -84,8 +85,7 @@ def test_went_silent() -> None:
     said = went_silent("abc", None)
     assert said["title"] == "🚨 Lurker went silent"
     assert said["message"] == (
-        "The laptop stopped checking in while armed. "
-        "It may be shut, stolen or offline."
+        "The laptop stopped checking in while armed. It may be shut, stolen or offline."
     )
     assert said["data"] == {
         "group": "lurker",

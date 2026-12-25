@@ -1,0 +1,67 @@
+# Lurker for Home Assistant
+
+Lurker is a Mac app that watches a room through the camera while you are away. This integration brings its alerts to the Home
+Assistant app on your phone, and raises an alarm when the Mac goes quiet.
+
+It only receives. It cannot arm or disarm Lurker, so somebody who gets into your
+Home Assistant cannot switch your camera off.
+
+## What you get
+
+- **Alerts with the picture.** A person, a closing lid, a problem and test alerts
+  are heard on an iPhone even when it is on silent. Everything else is quieter.
+- **An alarm for silence.** An armed Lurker checks in every 30 seconds. When it has
+  not been heard for 150 seconds, you are told once. This also works when Home
+  Assistant was restarted in the meantime.
+- **A device page** with the state (off, watching, someone is there, silent), the
+  last picture, the last alert and when Lurker was last heard. The last alert is
+  an event entity you can use in your own automations.
+
+## Requirements
+
+- Home Assistant 2026.12.3 or newer
+- An external address that starts with `https://` (Settings > System > Network)
+- The Home Assistant app on at least one iPhone, with notifications and critical
+  alerts allowed
+- Lurker on a Mac
+
+## Setting it up
+
+1. In Home Assistant, open the Marketplace, add this repository as a custom
+   repository of the type "Integration", download **Lurker** and restart.
+2. Settings > Devices & services > Add integration > **Lurker**. Name the camera
+   and choose the phones.
+3. Copy the setup code, paste it into Lurker's settings on the Mac and save.
+4. Send a test alert from there.
+
+A second Mac is a second entry with its own code.
+
+## The setup code is a secret
+
+Whoever has it can send you false alerts, and can end the alarm for silence. It
+cannot switch anything in Home Assistant. To make it worthless, for example after
+a theft, open the entry's menu, choose **Reconfigure** and make a new code, or
+delete the entry.
+
+If something like Cloudflare Access protects your address, enter its client ID and
+secret in Lurker too. This integration does not know them.
+
+## Good to know
+
+- Lurker counts an alert as delivered when Home Assistant has handed it to at least
+  one phone's notification action. Home Assistant does not say whether Apple then
+  delivered it, only its log does.
+- Pictures are saved in the folder `camsec` of your first media folder and deleted
+  after 30 days. Other files there are never touched. Pictures stay when you remove
+  the integration.
+- "Last heard" is updated every 5 minutes while all is well, to spare your
+  database. It is exact once Lurker is off or silent.
+- A repeated alert notifies once, unless Home Assistant was restarted in between.
+
+## Development
+
+The tests run in a container with the real Home Assistant:
+
+```
+docker compose run --rm test
+```
