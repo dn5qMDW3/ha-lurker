@@ -2,8 +2,11 @@
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+import json
 from pathlib import Path
 import socket
+from uuid import uuid4
 
 import aiohttp
 from homeassistant import block_async_io, bootstrap
@@ -72,32 +75,34 @@ http:
     return tmp_path
 
 
-@pytest.fixture(autouse=True)
-def once_per_process(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Home Assistant expects to be started only once in a process."""
-
-    async def nothing(*_: object, **__: object) -> None:
-        return None
-
-    monkeypatch.setattr(bootstrap, "async_enable_logging", nothing)
-    if block_async_io._BLOCKED_CALLS.calls:  # noqa: SLF001
-        monkeypatch.setattr(block_async_io, "enable", lambda: None)
-
-
 type Start = Callable[..., Awaitable[HomeAssistant]]
 
 
 @pytest.fixture
-async def start(config: Path, phones: Phones) -> AsyncIterator[Start]:
+async def start(
+    config: Path, phones: Phones, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[Start]:
     """Start Home Assistant. Starting again is a restart."""
+
+    async def nothing(*_: object, **__: object) -> None:
+        return None
+
+    # Home Assistant expects to be started only once in a process.
+    monkeypatch.setattr(bootstrap, "async_enable_logging", nothing)
     running: list[HomeAssistant] = []
 
     async def stop() -> None:
         while running:
-            await running.pop().async_stop(force=True)
+            hass = running.pop()
+            # The process ends here, and with it every timer.
+            for entry in hass.config_entries.async_loaded_entries("lurker"):
+                entry.runtime_data.stop()
+            await hass.async_stop(force=True)
 
     async def begin(names: tuple[str, ...] = ("one", "two")) -> HomeAssistant:
         await stop()
+        if block_async_io._BLOCKED_CALLS.calls:  # noqa: SLF001
+            monkeypatch.setattr(block_async_io, "enable", lambda: None)
         hass = await bootstrap.async_setup_hass(
             RuntimeConfig(config_dir=str(config), skip_pip=True)
         )
@@ -135,6 +140,46 @@ async def add_camera(
     assert done["type"] is FlowResultType.CREATE_ENTRY, done
     await hass.async_block_till_done()
     return done["result"], done["description_placeholders"]["code"]
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"picture" * 20
+
+
+async def send(
+    client: aiohttp.ClientSession,
+    camera: ConfigEntry | str,
+    event: str = "person",
+    picture: bytes | None = None,
+    **more: object,
+) -> tuple[int, dict | None]:
+    """Send a message like Lurker does. Returns the status and the confirmation."""
+    message = {
+        "version": 1,
+        "event": event,
+        "id": str(uuid4()),
+        "at": datetime.now(UTC).isoformat(),
+    } | more
+    form = aiohttp.FormData(default_to_multipart=True)
+    form.add_field("event", json.dumps(message), content_type="application/json")
+    if picture is not None:
+        form.add_field(
+            "picture", picture, filename="p.jpg", content_type="image/jpeg"
+        )
+    return await post(client, camera, form)
+
+
+async def post(
+    client: aiohttp.ClientSession, camera: ConfigEntry | str, data: object
+) -> tuple[int, dict | None]:
+    """Send anything."""
+    name = camera if isinstance(camera, str) else camera.data["webhook_id"]
+    async with client.post(f"/api/webhook/{name}", data=data) as reply:
+        ours = reply.content_type == "application/json"
+        return reply.status, await reply.json() if ours else None
+
+
+TAKEN = (200, {"lurker": 1, "taken": True})
+NOT_TAKEN = (503, {"lurker": 1, "taken": False})
 
 
 @pytest.fixture

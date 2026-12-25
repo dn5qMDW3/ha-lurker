@@ -1,0 +1,53 @@
+"""Pictures, kept for 30 days in Home Assistant's media folder."""
+
+from datetime import datetime, timedelta
+import os
+from pathlib import Path
+import re
+
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+
+from .message import Message
+
+KEEP = timedelta(days=30)
+# The name the folder had before this integration, so that all pictures are together.
+FOLDER = "camsec"
+# Only these are ever deleted.
+OURS = re.compile(r"lurker-\d{8}-\d{6}-[0-9a-f]{8}\.(jpg|part)")
+
+
+def media(hass: HomeAssistant) -> tuple[str, Path] | None:
+    """Return the address and the folder of the pictures."""
+    folders = hass.config.media_dirs
+    if not folders:
+        return None
+    name = "local" if "local" in folders else next(iter(folders))
+    return f"/media/{name}/{FOLDER}", Path(folders[name], FOLDER)
+
+
+def save(folder: Path, message: Message, jpeg: bytes) -> Path:
+    """Save a picture under a name that the same alert always gets again."""
+    folder.mkdir(parents=True, exist_ok=True)
+    at = dt_util.as_local(message.at).strftime("%Y%m%d-%H%M%S")
+    file = folder / f"lurker-{at}-{message.id.hex[:8]}.jpg"
+    # Renamed when complete, so that nobody sees half a picture.
+    part = file.with_suffix(".part")
+    part.write_bytes(jpeg)
+    part.replace(file)
+    return file
+
+
+def delete_old(folder: Path, now: datetime) -> None:
+    """Delete our own pictures after 30 days, by the time they were saved."""
+    if not folder.is_dir():
+        return
+    oldest = (now - KEEP).timestamp()
+    with os.scandir(folder) as files:
+        for file in files:
+            if (
+                OURS.fullmatch(file.name)
+                and file.is_file(follow_symlinks=False)
+                and file.stat().st_mtime < oldest
+            ):
+                Path(file).unlink(missing_ok=True)
