@@ -45,5 +45,48 @@
     "create_entry": {
       "code": "Copy this setup code into Lurker's settings on the Mac:\n\n```\n{code}\n```\n\nTreat it like a password. Whoever has it can send you false alerts, but cannot switch anything."
     }
+  },
+  "entity": {
+    "sensor": {
+      "state": {
+        "name": "State",
+        "state": {
+          "off": "Off",
+          "watching": "Watching",
+          "person": "Someone is there",
+          "silent": "Silent"
+        }
+      },
+      "last_heard": {
+        "name": "Last heard"
+      }
+    },
+    "image": {
+      "last_picture": {
+        "name": "Last picture"
+      }
+    },
+    "event": {
+      "last_alert": {
+        "name": "Last alert",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "person": "Someone is there",
+              "lid": "Laptop is going to sleep",
+              "problem": "Problem",
+              "notice": "Notice",
+              "test": "Arming",
+              "check": "Test alert",
+              "power": "Unplugged",
+              "recovered": "Working again",
+              "watching": "Now watching",
+              "seen": "What the camera saw",
+              "silent": "Went silent"
+            }
+          }
+        }
+      }
+    }
   }
 }

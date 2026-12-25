@@ -41,6 +41,7 @@ class Camera:
         self.state = OFF
         self.last_heard: datetime | None = None
         self.last_picture: Path | None = None
+        self.pictures = 0
         self._hass = hass
         self._entry = entry
         self._store = store(hass, entry)
@@ -64,6 +65,8 @@ class Camera:
             self.state = SILENT if self._told else WATCHING
         if name := known.get("picture"):
             self.last_picture = Path(name)
+        if heard := known.get("heard"):
+            self.last_heard = dt_util.parse_datetime(heard)
         # Lurker cannot check in before Home Assistant is up.
         self._ends = [
             async_at_started(self._hass, self._started),
@@ -151,6 +154,7 @@ class Camera:
             _LOGGER.warning("A picture could not be saved: %s", error)
             return None
         self.last_picture = file
+        self.pictures += 1
         await self._remember()
         return file
 
@@ -219,6 +223,7 @@ class Camera:
                 "armed": self._armed,
                 "told": self._told,
                 "picture": str(self.last_picture) if self.last_picture else None,
+                "heard": self.last_heard.isoformat() if self.last_heard else None,
             }
         )
 

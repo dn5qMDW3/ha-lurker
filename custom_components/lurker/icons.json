@@ -1,0 +1,19 @@
+{
+  "entity": {
+    "sensor": {
+      "state": {
+        "default": "mdi:cctv",
+        "state": {
+          "off": "mdi:cctv-off",
+          "person": "mdi:account-alert",
+          "silent": "mdi:lan-disconnect"
+        }
+      }
+    },
+    "event": {
+      "last_alert": {
+        "default": "mdi:bell-alert"
+      }
+    }
+  }
+}
