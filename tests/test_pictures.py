@@ -78,6 +78,6 @@ async def test_old_pictures_go_when_home_assistant_starts(
     await add_camera(hass)
     # In the background, because the folder may be slow.
     async with asyncio.timeout(10):
-        while old.exists():
-            await asyncio.sleep(0.05)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert not old.exists()
     assert foreign.exists()
