@@ -27,7 +27,9 @@ Home Assistant cannot switch your camera off.
 ## Requirements
 
 - Home Assistant 2026.12.3 or newer
-- An external address that starts with `https://` (Settings > System > Network)
+- An external address that starts with `https://`, entered under Settings > System >
+  Network. An address that comes only from Home Assistant Link (formerly Cloud) is
+  not used.
 - The Home Assistant app on at least one iPhone, with notifications and critical
   alerts allowed
 - Lurker on a Mac

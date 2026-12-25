@@ -1,17 +1,19 @@
 """What somebody with a stolen code can send."""
 
 import asyncio
-from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack
+from collections.abc import AsyncIterator, Iterator
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 import gzip
 import logging
+import os
 from pathlib import Path
 import random
 import re
+from types import SimpleNamespace
 from uuid import uuid4
 
 import aiohttp
-from conftest import JPEG, TAKEN, Phones, post, send
+from conftest import JPEG, NOT_TAKEN, TAKEN, Phones, post, send
 from edge import END, message, part, slow
 import pytest
 
@@ -24,6 +26,7 @@ from homeassistant.util.aiohttp import MockRequest
 type Client = aiohttp.ClientSession
 
 MIB = 1024 * 1024
+LARGE = JPEG + bytes(MIB)
 REFUSED = (400, {"lurker": 1, "taken": False})
 TOO_LARGE = (413, {"lurker": 1, "taken": False})
 EXACTLY = re.compile(r"lurker-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jpg")
@@ -259,14 +262,49 @@ async def test_a_picture_without_a_known_event_is_not_kept(
     assert len(list((config / "media").rglob("*.jpg"))) == 1
 
 
-async def test_requests_that_never_end_are_given_up(
+@asynccontextmanager
+async def _stalled(config: Path, code: str) -> AsyncIterator[None]:
+    """As many uploads that never end as are read at once, and some more."""
+    async with AsyncExitStack() as uploads:
+        for _ in range(inbox.AT_ONCE + 2):
+            upload = await uploads.enter_async_context(slow(config, code))
+            await upload.send(b"--x")
+        yield
+
+
+async def test_stalled_uploads_do_not_hold_up_an_alert(
+    client: Client, entry: ConfigEntry, config: Path
+) -> None:
+    """Lurker sends it without the picture when the picture is refused."""
+    async with _stalled(config, entry.data["webhook_id"]), asyncio.timeout(2):
+        assert await send(client, entry, picture=LARGE) == NOT_TAKEN
+        assert await send(client, entry) == TAKEN
+
+
+async def test_stalled_uploads_are_given_up(
     client: Client, entry: ConfigEntry, config: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """They would hold memory, and the next alert waits for its turn."""
-    monkeypatch.setattr(inbox, "PATIENCE", 3)
-    async with AsyncExitStack() as open_ones:
-        for _ in range(inbox.AT_ONCE + 2):
-            request = slow(config, entry.data["webhook_id"])
-            await (await open_ones.enter_async_context(request)).send(b"--x")
-        async with asyncio.timeout(5):
-            assert await send(client, entry) == TAKEN
+    monkeypatch.setattr(inbox, "PATIENCE", 2)
+    async with _stalled(config, entry.data["webhook_id"]):
+        await asyncio.sleep(3)
+        assert await send(client, entry, picture=LARGE) == TAKEN
+
+
+async def test_a_picture_that_vanishes_meanwhile_costs_no_other(
+    client: Client, entry: ConfigEntry, config: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two cameras share the folder, and one may be cleaning up."""
+    assert await send(client, entry, picture=JPEG) == TAKEN
+    listed = os.scandir
+
+    @contextmanager
+    def vanishing(folder: Path) -> Iterator[list[os.DirEntry[str]]]:
+        with listed(folder) as files:
+            found = list(files)
+        for one in found:
+            Path(one).unlink()
+        yield found
+
+    monkeypatch.setattr(pictures, "os", SimpleNamespace(scandir=vanishing))
+    assert await send(client, entry, picture=JPEG) == TAKEN
+    assert len(list((config / "media" / "camsec").iterdir())) == 1

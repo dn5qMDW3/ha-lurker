@@ -28,8 +28,6 @@ REMEMBERED = 500
 SAVE_EVERY = timedelta(minutes=5)
 # A heartbeat may be this late. Not more, because the Mac's clock may be set back.
 LATE = timedelta(minutes=1)
-# Disarming has the time of the click. Lurker then needs some seconds to stop.
-STOPPING = timedelta(seconds=15)
 
 type LurkerConfigEntry = ConfigEntry[Camera]
 type AlertListener = Callable[[str, str], None]
@@ -91,8 +89,6 @@ class Camera:
     @callback
     def _ending(self, _: Event) -> None:
         """Lurker cannot check in while Home Assistant shuts down."""
-        self._stopped = True
-        self._round += 1
         self._wait(None)
 
     @callback
@@ -219,7 +215,7 @@ class Camera:
         """Say whether it was sent before the disarming, and only arrived later."""
         if self._last_disarm is None:
             return False
-        return -STOPPING <= self._last_disarm.at - heartbeat.at <= LATE
+        return timedelta() <= self._last_disarm.at - heartbeat.at <= LATE
 
     async def _disarmed(self, message: Message) -> None:
         if self._last_disarm and self._last_disarm.id == message.id:
@@ -243,7 +239,7 @@ class Camera:
             self._timer()
         self._timer = (
             async_call_later(self._hass, seconds, self._fell_silent)
-            if seconds is not None
+            if seconds is not None and not self._hass.is_stopping
             else None
         )
 

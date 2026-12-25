@@ -39,7 +39,7 @@
     },
     "abort": {
       "no_phones": "There is no phone to notify. Sign in with the Home Assistant app on your phone first, and allow notifications.",
-      "no_external_url": "Home Assistant has no external address that starts with https://. Enter it under Settings > System > Network first.",
+      "no_external_url": "Home Assistant has no external address that starts with https://. Enter it under Settings > System > Network first. An address from Home Assistant Link (formerly Cloud) does not count.",
       "done": "Done."
     },
     "create_entry": {

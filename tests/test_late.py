@@ -109,15 +109,40 @@ async def test_hanging_up_does_not_forget_that_it_is_armed(
     assert alarms(phones) == 1
 
 
-async def test_a_heartbeat_from_just_after_disarming_does_not_arm(
+async def test_arming_again_right_after_disarming_counts(
     client: aiohttp.ClientSession, entry: ConfigEntry, phones: Phones
 ) -> None:
-    """Lurker needs some seconds to stop, and disarming has the time of the click."""
     await send(client, entry, "heartbeat", at=ago(30))
-    await send(client, entry, "disarm", at=ago(8))
-    await send(client, entry, "heartbeat", at=ago(2))
+    await send(client, entry, "disarm", at=ago(3))
+    await send(client, entry, "heartbeat", at=ago(1))
     await asyncio.sleep(1.5)
-    assert alarms(phones) == 0
+    assert alarms(phones) == 1
+
+
+async def test_an_alarm_on_its_way_at_shutdown_is_not_repeated(
+    *,
+    hass: HomeAssistant,
+    client: aiohttp.ClientSession,
+    entry: ConfigEntry,
+    phones: Phones,
+    start: Start,
+) -> None:
+    go = asyncio.Event()
+    phones.wait = go.wait
+    await send(client, entry, "heartbeat")
+    await asyncio.sleep(1.2)
+
+    async def later(_: Event) -> None:
+        await asyncio.sleep(0.3)
+        go.set()
+        await asyncio.sleep(0.3)
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, later)
+    await hass.async_stop(force=True)
+    assert alarms(phones) == 1
+    await start()
+    await asyncio.sleep(1.5)
+    assert alarms(phones) == 1
 
 
 async def test_last_heard_while_off_survives_a_restart(

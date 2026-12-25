@@ -1,5 +1,6 @@
 """Pictures, kept for 30 days in Home Assistant's media folder."""
 
+from contextlib import suppress
 from datetime import datetime, timedelta
 import os
 from pathlib import Path
@@ -32,7 +33,7 @@ def save(folder: Path, message: Message, jpeg: bytes) -> Path:
     """Save a picture under a name that the same alert always gets again."""
     folder.mkdir(parents=True, exist_ok=True)
     # The older ones stay: they may be the evidence.
-    if sum(file.stat().st_size for file in _ours(folder)) + len(jpeg) > ROOM:
+    if sum(known.st_size for _, known in _ours(folder)) + len(jpeg) > ROOM:
         raise OSError("the pictures of 30 days have used up their room")
     at = dt_util.as_local(message.at).strftime("%Y%m%d-%H%M%S")
     file = folder / f"lurker-{at}-{message.id.hex[:8]}.jpg"
@@ -48,15 +49,17 @@ def delete_old(folder: Path, now: datetime) -> None:
     if not folder.is_dir():
         return
     oldest = (now - KEEP).timestamp()
-    for file in _ours(folder):
-        if file.stat().st_mtime < oldest:
-            Path(file).unlink(missing_ok=True)
+    for file, known in _ours(folder):
+        if known.st_mtime < oldest:
+            file.unlink(missing_ok=True)
 
 
-def _ours(folder: Path) -> list[os.DirEntry[str]]:
+def _ours(folder: Path) -> list[tuple[Path, os.stat_result]]:
+    found = []
     with os.scandir(folder) as files:
-        return [
-            file
-            for file in files
-            if OURS.fullmatch(file.name) and file.is_file(follow_symlinks=False)
-        ]
+        for file in files:
+            if OURS.fullmatch(file.name) and file.is_file(follow_symlinks=False):
+                # Another camera may just have deleted it.
+                with suppress(FileNotFoundError):
+                    found.append((Path(file), file.stat()))
+    return found

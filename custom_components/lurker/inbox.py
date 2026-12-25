@@ -18,9 +18,14 @@ from .message import Unreadable, parse
 _LOGGER = logging.getLogger(__name__)
 
 LARGEST = 10 * 1024 * 1024
-# Lurker needs three at once, and gives up after 15 seconds.
+# An alert without a picture is smaller and never waits for uploads.
+SMALL = 64 * 1024
 AT_ONCE = 8
 PATIENCE = 60
+
+
+class Busy(Exception):
+    """Too many uploads. Lurker then sends the alert without the picture."""
 
 
 class TooLarge(Exception):
@@ -39,12 +44,12 @@ def handler(
         if request.method != METH_POST:
             return Response(status=HTTPStatus.METHOD_NOT_ALLOWED)
         try:
-            async with slots, asyncio.timeout(PATIENCE):
-                raw, jpeg = await _read(request)
+            async with asyncio.timeout(PATIENCE):
+                raw, jpeg = await _in_turn(request, slots)
             # Goes on when Lurker hangs up.
             task = hass.async_create_task(camera.take(parse(raw), jpeg))
             taken = await asyncio.shield(task)
-        except TimeoutError:
+        except Busy, TimeoutError:
             return _answer(HTTPStatus.SERVICE_UNAVAILABLE)
         except TooLarge:
             return _answer(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
@@ -64,6 +69,18 @@ def _answer(status: HTTPStatus) -> Response:
     """Confirm or not. Home Assistant itself answers 200 to codes it does not know."""
     taken = status == HTTPStatus.OK
     return json_response({"lurker": 1, "taken": taken}, status=status)
+
+
+async def _in_turn(
+    request: Request, slots: asyncio.Semaphore
+) -> tuple[bytes, bytes | None]:
+    """Read a few uploads at once, and small messages always."""
+    if (request.content_length or LARGEST) <= SMALL:
+        return await _read(request)
+    if slots.locked():
+        raise Busy
+    async with slots:
+        return await _read(request)
 
 
 async def _read(request: Request) -> tuple[bytes, bytes | None]:
