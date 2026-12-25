@@ -1,5 +1,6 @@
 """Pictures are kept for 30 days. Everything else in the folder is not ours."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 import os
 from pathlib import Path
@@ -75,6 +76,8 @@ async def test_old_pictures_go_when_home_assistant_starts(
     old, foreign = put(folder, NAME, 400), put(folder, "20251125-120000-123.jpg", 400)
     hass = await start()
     await add_camera(hass)
-    await hass.async_block_till_done()
-    assert not old.exists()
+    # In the background, because the folder may be slow.
+    async with asyncio.timeout(10):
+        while old.exists():
+            await asyncio.sleep(0.05)
     assert foreign.exists()
