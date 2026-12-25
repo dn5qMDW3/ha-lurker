@@ -5,13 +5,15 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: The tag must be the version in the manifest
         run: |
           version="$(jq -r .version custom_components/lurker/manifest.json)"
@@ -20,7 +22,15 @@ jobs:
             exit 1
           fi
       - run: docker compose run --rm test
-      - uses: home-assistant/actions/hassfest@master
-      - run: gh release create "$GITHUB_REF_NAME" --generate-notes
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
+
+  release:
+    # Runs nothing but this one command with the right to write.
+    needs: check
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
