@@ -1,0 +1,52 @@
+line-length = 88
+target-version = "py314"
+
+[lint]
+select = [
+    "A",     # builtin shadowing
+    "ASYNC", # async pitfalls
+    "B",     # bugbear
+    "C4",    # comprehensions
+    "D",     # docstrings
+    "E",     # pycodestyle errors
+    "F",     # pyflakes
+    "G",     # logging format
+    "I",     # import sorting
+    "INP",   # implicit namespace packages
+    "ISC",   # implicit string concat
+    "LOG",   # logging
+    "N",     # naming
+    "PERF",  # performance
+    "PIE",   # misc lints
+    "PL",    # pylint
+    "PTH",   # pathlib
+    "RET",   # return values
+    "RSE",   # raise
+    "RUF",   # ruff specific
+    "S",     # bandit
+    "SIM",   # simplify
+    "T20",   # no print
+    "TID",   # tidy imports
+    "TRY",   # exception handling
+    "UP",    # pyupgrade
+    "W",     # pycodestyle warnings
+]
+ignore = [
+    "D203",    # incompatible with D211
+    "D213",    # incompatible with D212
+    "PLR2004", # magic values are readable here
+    "RUF012", # Home Assistant entity classes use plain mutable defaults
+    "TRY003",  # long messages outside the exception class
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["D103", "INP001", "S101", "PLR0913"]
+
+[lint.isort]
+combine-as-imports = true
+force-sort-within-sections = true
+known-first-party = ["homeassistant"]
+split-on-trailing-comma = false
+
+[lint.pydocstyle]
+convention = "pep257"

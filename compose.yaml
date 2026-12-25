@@ -1,0 +1,9 @@
+# docker compose run --rm test
+services:
+  test:
+    build: tests
+    user: "1000:1000"
+    volumes:
+      - .:/src:ro
+    tmpfs:
+      - /tmp:mode=1777

@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a camera",
+        "description": "One entry is one Mac with Lurker.",
+        "data": {
+          "name": "Name of the camera",
+          "phones": "Phones to notify"
+        }
+      },
+      "reconfigure": {
+        "title": "Change this camera",
+        "menu_options": {
+          "settings": "Change the name or the phones",
+          "show_code": "Show the setup code",
+          "new_code": "Make a new setup code"
+        }
+      },
+      "settings": {
+        "title": "Name and phones",
+        "data": {
+          "name": "Name of the camera",
+          "phones": "Phones to notify"
+        }
+      },
+      "show_code": {
+        "title": "Setup code",
+        "description": "Copy this setup code into Lurker's settings on the Mac:\n\n```\n{code}\n```\n\nTreat it like a password. Whoever has it can send you false alerts, but cannot switch anything."
+      },
+      "new_code": {
+        "title": "Make a new setup code?",
+        "description": "The old code stops working at once. No alerts arrive from this camera until you have entered the new code in Lurker."
+      }
+    },
+    "error": {
+      "name_missing": "Enter a name.",
+      "phones_missing": "Choose at least one phone."
+    },
+    "abort": {
+      "no_phones": "There is no phone to notify. Sign in with the Home Assistant app on your phone first, and allow notifications.",
+      "no_external_url": "Home Assistant has no external address that starts with https://. Enter it under Settings > System > Network first.",
+      "done": "Done."
+    },
+    "create_entry": {
+      "code": "Copy this setup code into Lurker's settings on the Mac:\n\n```\n{code}\n```\n\nTreat it like a password. Whoever has it can send you false alerts, but cannot switch anything."
+    }
+  }
+}
