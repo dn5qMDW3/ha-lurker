@@ -76,26 +76,26 @@ async def _in_turn(
 ) -> tuple[bytes, bytes | None]:
     """Read a few uploads at once, and small messages always."""
     if (request.content_length or LARGEST) <= SMALL:
-        return await _read(request)
+        return await _read(request, SMALL)
     if slots.locked():
         raise Busy
     async with slots:
-        return await _read(request)
+        return await _read(request, LARGEST)
 
 
-async def _read(request: Request) -> tuple[bytes, bytes | None]:
-    """Return the message and the picture."""
-    if (request.content_length or 0) > LARGEST:
+async def _read(request: Request, limit: int) -> tuple[bytes, bytes | None]:
+    """Return the message and the picture. The limit is for what is unpacked."""
+    if (request.content_length or 0) > limit:
         raise TooLarge
     if request.content_type != "multipart/form-data":
         raise Unreadable("not a form")
     parts: dict[str | None, bytes] = {}
-    left = LARGEST
+    left = limit
     try:
         async for part in await request.multipart():
             if not isinstance(part, BodyPartReader):
                 raise Unreadable("a form in a form")
-            if request.content.total_bytes > LARGEST:
+            if request.content.total_bytes > limit:
                 raise TooLarge  # Names and empty parts also need room.
             data = bytearray()
             while chunk := await part.read_chunk():

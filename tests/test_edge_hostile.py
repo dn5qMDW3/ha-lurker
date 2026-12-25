@@ -81,6 +81,21 @@ async def test_a_packed_giant_is_refused(
     assert phones.sent == []
 
 
+async def test_what_is_small_only_when_packed_waits_for_its_turn(
+    client: Client, entry: ConfigEntry, phones: Phones
+) -> None:
+    """Otherwise any number of them would unpack to 10 MB each."""
+    body = part("event", message()) + part("picture", JPEG + bytes(5 * MIB)) + END
+    url = f"/api/webhook/{entry.data['webhook_id']}"
+    kind = {
+        "Content-Type": "multipart/form-data; boundary=x",
+        "Content-Encoding": "gzip",
+    }
+    async with client.post(url, data=gzip.compress(body), headers=kind) as reply:
+        assert (reply.status, await reply.json()) == TOO_LARGE
+    assert phones.sent == []
+
+
 async def test_the_largest_picture_arrives_whole(
     client: Client, entry: ConfigEntry, config: Path
 ) -> None:
