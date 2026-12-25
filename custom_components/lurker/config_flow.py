@@ -123,6 +123,8 @@ class LurkerConfigFlow(ConfigFlow, domain=DOMAIN):
         """Make the old code worthless."""
         if user_input is None:
             return self.async_show_form(step_id="new_code")
+        if _address(self.hass) is None:
+            return self.async_abort(reason="no_external_url")
         entry = self._get_reconfigure_entry()
         self.hass.config_entries.async_update_entry(
             entry,

@@ -26,11 +26,11 @@
       },
       "show_code": {
         "title": "Setup code",
-        "description": "Copy this setup code into Lurker's settings on the Mac:\n\n```\n{code}\n```\n\nTreat it like a password. Whoever has it can send you false alerts, but cannot switch anything."
+        "description": "Copy this setup code into Lurker's settings on the Mac:\n\n```\n{code}\n```\n\nTreat it like a password. Whoever has it can send you false alerts and end the alarm for silence, but cannot switch anything else."
       },
       "new_code": {
         "title": "Make a new setup code?",
-        "description": "The old code stops working at once. No alerts arrive from this camera until you have entered the new code in Lurker."
+        "description": "Disarm Lurker first, or you will be told that it went silent. The old code stops working at once. No alerts arrive from this camera until you have entered the new code in Lurker."
       }
     },
     "error": {
@@ -43,7 +43,7 @@
       "done": "Done."
     },
     "create_entry": {
-      "code": "Copy this setup code into Lurker's settings on the Mac:\n\n```\n{code}\n```\n\nTreat it like a password. Whoever has it can send you false alerts, but cannot switch anything."
+      "code": "Copy this setup code into Lurker's settings on the Mac:\n\n```\n{code}\n```\n\nTreat it like a password. Whoever has it can send you false alerts and end the alarm for silence, but cannot switch anything else."
     }
   },
   "entity": {

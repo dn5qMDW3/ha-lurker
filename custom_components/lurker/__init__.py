@@ -33,7 +33,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: LurkerConfigEntry) -> bo
 
 async def async_unload_entry(hass: HomeAssistant, entry: LurkerConfigEntry) -> bool:
     """Stop listening to it."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    # Requests that are still arriving are refused from now on. Lurker sends them again.
+    await entry.runtime_data.hand_over()
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: LurkerConfigEntry) -> None:

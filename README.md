@@ -39,9 +39,10 @@ A second Mac is a second entry with its own code.
 ## The setup code is a secret
 
 Whoever has it can send you false alerts, and can end the alarm for silence. It
-cannot switch anything in Home Assistant. To make it worthless, for example after
-a theft, open the entry's menu, choose **Reconfigure** and make a new code, or
-delete the entry.
+cannot switch anything else. To make it worthless, for example after a theft, open
+the entry's menu, choose **Reconfigure** and make a new code, or delete the entry.
+Otherwise disarm Lurker before you make a new code. An armed Lurker with the old
+code can no longer check in, so you would be told that it went silent.
 
 If something like Cloudflare Access protects your address, enter its client ID and
 secret in Lurker too. This integration does not know them.
@@ -51,12 +52,15 @@ secret in Lurker too. This integration does not know them.
 - Lurker counts an alert as delivered when Home Assistant has handed it to at least
   one phone's notification action. Home Assistant does not say whether Apple then
   delivered it, only its log does.
-- Pictures are saved in the folder `camsec` of your first media folder and deleted
-  after 30 days. Other files there are never touched. Pictures stay when you remove
+- Pictures are saved in the folder `camsec` of your media folder and deleted after
+  30 days. With several media folders, it is the one called `local`, or else the
+  first. Other files there are never touched. Pictures stay when you remove
   the integration.
 - "Last heard" is updated every 5 minutes while all is well, to spare your
-  database. It is exact once Lurker is off or silent.
-- A repeated alert notifies once, unless Home Assistant was restarted in between.
+  database. It is exact once Lurker is off or silent. Only after a power cut at Home
+  Assistant can it be up to 5 minutes too early.
+- A repeated alert notifies once, unless Home Assistant was restarted or this
+  camera's settings were changed in between.
 
 ## Development
 

@@ -14,7 +14,7 @@ KEEP = timedelta(days=30)
 # The name the folder had before this integration, so that all pictures are together.
 FOLDER = "camsec"
 # Only these are ever deleted.
-OURS = re.compile(r"lurker-\d{8}-\d{6}-[0-9a-f]{8}\.(jpg|part)")
+OURS = re.compile(r"lurker-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.(jpg|part)")
 
 
 def media(hass: HomeAssistant) -> tuple[str, Path] | None:

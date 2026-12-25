@@ -32,7 +32,7 @@ def parse(raw: bytes) -> Message:
         given = json.loads(raw)
     except (ValueError, RecursionError) as error:
         raise Unreadable("no JSON") from error
-    if not isinstance(given, dict) or given.get("version") != VERSION:
+    if not isinstance(given, dict) or _get(given, "version", int) != VERSION:
         raise Unreadable("another version")
     event = _get(given, "event", str)
     if not event:
@@ -60,6 +60,7 @@ def _get[T](
     given: dict[str, Any], key: str, kind: type[T], other: T | None = None
 ) -> T:
     value = given.get(key, other)
-    if not isinstance(value, kind):
+    # For Python, true is also a number.
+    if type(value) is not kind:
         raise Unreadable(f"wrong {key}")
     return value

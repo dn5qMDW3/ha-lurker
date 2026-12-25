@@ -1,5 +1,6 @@
 """Where Lurker's messages arrive."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 import logging
@@ -28,14 +29,16 @@ def handler(
 ) -> Callable[[HomeAssistant, str, Request], Awaitable[Response]]:
     """Return what answers requests for this camera."""
 
-    async def handle(_: HomeAssistant, __: str, request: Request) -> Response:
+    async def handle(hass: HomeAssistant, _: str, request: Request) -> Response:
         # Lurker asks with GET whether its code is known. Answered here, because
         # Home Assistant would write the secret address to its log.
         if request.method != METH_POST:
             return Response(status=HTTPStatus.METHOD_NOT_ALLOWED)
         try:
             raw, jpeg = await _read(request)
-            taken = await camera.take(parse(raw), jpeg)
+            # Goes on when Lurker hangs up.
+            task = hass.async_create_task(camera.take(parse(raw), jpeg))
+            taken = await asyncio.shield(task)
         except TooLarge:
             return _answer(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
         except Unreadable as error:
@@ -68,14 +71,18 @@ async def _read(request: Request) -> tuple[bytes, bytes | None]:
         async for part in await request.multipart():
             if not isinstance(part, BodyPartReader):
                 raise Unreadable("a form in a form")
+            if request.content.total_bytes > LARGEST:
+                raise TooLarge  # Names and empty parts also need room.
             data = bytearray()
             while chunk := await part.read_chunk():
                 left -= len(chunk)
                 if left < 0:
                     raise TooLarge
                 data += chunk
-            parts[part.name] = bytes(data)
+            if part.name in ("event", "picture"):
+                parts[part.name] = bytes(data)
     except (
+        RuntimeError,
         ValueError,
         AssertionError,
         OSError,

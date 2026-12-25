@@ -23,6 +23,10 @@ _LOGGER = logging.getLogger(__name__)
 
 OFF, WATCHING, PERSON, SILENT = STATES = ("off", "watching", "person", "silent")
 REMEMBERED = 500
+# How often "last heard" is written to the disk while all is well.
+SAVE_EVERY = timedelta(minutes=5)
+# A heartbeat may be this late. Not more, because the Mac's clock may be set back.
+LATE = timedelta(minutes=1)
 
 type LurkerConfigEntry = ConfigEntry[Camera]
 type AlertListener = Callable[[str, str], None]
@@ -47,6 +51,9 @@ class Camera:
         self._store = store(hass, entry)
         self._armed = False
         self._told = False
+        self._stopped = False
+        self._saved: datetime | None = None
+        self._last_disarm: Message | None = None
         # Alerts by their ID, with the attempt to notify. None when that failed.
         self._alerts: dict[UUID, asyncio.Task[bool] | None] = {}
         self._timer: CALLBACK_TYPE | None = None
@@ -72,25 +79,39 @@ class Camera:
             async_at_started(self._hass, self._started),
             async_track_time_interval(self._hass, self._clean, timedelta(days=1)),
         ]
-        await self._clean()
+        # The media folder may be a network drive that does not answer.
+        self._entry.async_create_background_task(
+            self._hass, self._clean(), "lurker old pictures"
+        )
 
     @callback
     def stop(self) -> None:
-        """End everything that runs by itself."""
+        """End everything that runs by itself, and take no more messages."""
+        self._stopped = True
         self._round += 1
         self._wait(None)
-        for end in self._ends:
-            end()
+        while self._ends:
+            self._ends.pop()()
+
+    async def hand_over(self) -> None:
+        """Stop, and keep what the next one must know."""
+        self.stop()
+        await self._store.async_save(self._known())
 
     async def take(self, message: Message, jpeg: bytes | None) -> bool:
-        """Handle a message. False when no phone could be told."""
+        """Handle a message. False when no phone could be told, or when stopped."""
+        if self._stopped:
+            return False
         self.last_heard = dt_util.utcnow()
         file = await self._save(message, jpeg) if jpeg else None
+        if self._stopped:
+            return False
         # Only a heartbeat arms: an alert may arrive late, after disarming.
         if message.event == "heartbeat":
-            await self._heard(PERSON if message.state == PERSON else WATCHING)
+            if not self._overtaken(message):
+                await self._heard(PERSON if message.state == PERSON else WATCHING)
         elif message.event == "disarm":
-            await self._disarmed()
+            await self._disarmed(message)
         self._changed()
         address = pictures.media(self._hass)
         shown = f"{address[0]}/{file.name}" if file and address else None
@@ -109,8 +130,7 @@ class Camera:
             self._alerts[message.id] = task
             while len(self._alerts) > REMEMBERED:
                 del self._alerts[next(iter(self._alerts))]
-        # Goes on when Lurker hangs up.
-        taken = await asyncio.shield(task)
+        taken = await task
         if not taken and self._alerts.get(message.id) is task:
             self._alerts[message.id] = None
         return taken
@@ -123,8 +143,10 @@ class Camera:
                 await self._hass.services.async_call(
                     "notify", phone, text, blocking=True
                 )
-            except Exception:
-                _LOGGER.warning("notify.%s did not take an alert", phone, exc_info=True)
+            except Exception as error:
+                # Without its words, which can contain the secret of the phone.
+                kind = type(error).__name__
+                _LOGGER.warning("notify.%s did not take an alert: %s", phone, kind)
                 return False
             return True
 
@@ -174,11 +196,24 @@ class Camera:
         self._round += 1
         self._wait(const.SILENCE)
         self.state = state
-        if not self._armed or self._told:
-            self._armed, self._told = True, False
+        changed = not self._armed or self._told
+        self._armed, self._told = True, False
+        if changed or not self._saved or dt_util.utcnow() - self._saved >= SAVE_EVERY:
             await self._remember()
+        else:
+            # At the latest when Home Assistant ends.
+            self._store.async_delay_save(self._known, SAVE_EVERY.total_seconds())
 
-    async def _disarmed(self) -> None:
+    def _overtaken(self, heartbeat: Message) -> bool:
+        """Say whether it was sent before the disarming, and only arrived later."""
+        if self._last_disarm is None:
+            return False
+        return timedelta() < self._last_disarm.at - heartbeat.at <= LATE
+
+    async def _disarmed(self, message: Message) -> None:
+        if self._last_disarm and self._last_disarm.id == message.id:
+            return  # Sent again. Lurker may be armed again by now.
+        self._last_disarm = message
         self._round += 1
         self._wait(None)
         self.state = OFF
@@ -218,14 +253,18 @@ class Camera:
             self._wait(const.SAY_AGAIN)
 
     async def _remember(self) -> None:
-        await self._store.async_save(
-            {
-                "armed": self._armed,
-                "told": self._told,
-                "picture": str(self.last_picture) if self.last_picture else None,
-                "heard": self.last_heard.isoformat() if self.last_heard else None,
-            }
-        )
+        if self._stopped:
+            return
+        self._saved = dt_util.utcnow()
+        await self._store.async_save(self._known())
+
+    def _known(self) -> dict[str, Any]:
+        return {
+            "armed": self._armed,
+            "told": self._told,
+            "picture": str(self.last_picture) if self.last_picture else None,
+            "heard": self.last_heard.isoformat() if self.last_heard else None,
+        }
 
     # Whoever shows it
 
